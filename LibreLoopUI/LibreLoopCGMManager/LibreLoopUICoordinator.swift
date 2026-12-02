@@ -97,7 +97,7 @@ final class LibreLoopUICoordinator: UINavigationController, CGMManagerOnboarding
         let view = LibreLoopApplyHelpPagerView(onDone: { [weak self] in
             self?.dismiss(animated: true)
         })
-        let host = DismissibleHostingController(content: view, colorPalette: colorPalette)
+        let host = DismissibleHostingController(content: view, isModalInPresentation: false, colorPalette: colorPalette)
         present(host, animated: true)
     }
 
@@ -105,7 +105,7 @@ final class LibreLoopUICoordinator: UINavigationController, CGMManagerOnboarding
         let view = LibreLoopScanHelpPagerView(onDone: { [weak self] in
             self?.dismiss(animated: true)
         })
-        let host = DismissibleHostingController(content: view, colorPalette: colorPalette)
+        let host = DismissibleHostingController(content: view, isModalInPresentation: false, colorPalette: colorPalette)
         present(host, animated: true)
     }
 
@@ -177,7 +177,7 @@ final class LibreLoopUICoordinator: UINavigationController, CGMManagerOnboarding
         )
         .environmentObject(displayGlucosePreference)
         .environment(\.appName, Bundle.main.bundleDisplayName)
-        return DismissibleHostingController(content: view, colorPalette: colorPalette)
+        return DismissibleHostingController(content: view, isModalInPresentation: false, colorPalette: colorPalette)
     }
 
     // MARK: - Replacement pairing
