@@ -22,6 +22,7 @@ struct LibreLoopPairingProgressView: View {
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
         .onAppear { viewModel.start() }
+        .onDisappear { viewModel.cancel() }
     }
 
     @ViewBuilder

@@ -10,6 +10,7 @@ final class LibreLoopUICoordinator: UINavigationController, CGMManagerOnboarding
     var completionDelegate: CompletionDelegate?
 
     private var cgmManager: LibreLoopCGMManager?
+    private var pairingViewModel: LibreLoopPairingViewModel?
     private let colorPalette: LoopUIColorPalette
     private let displayGlucosePreference: DisplayGlucosePreference
 
@@ -41,6 +42,11 @@ final class LibreLoopUICoordinator: UINavigationController, CGMManagerOnboarding
 
     // MARK: - Onboarding flow
 
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        presentationController?.delegate = self
+    }
+
     private func runtimeTablesViewController() -> UIViewController {
         let view = LibreLoopRuntimeTablesView(
             onFinished: { [weak self] in
@@ -49,7 +55,7 @@ final class LibreLoopUICoordinator: UINavigationController, CGMManagerOnboarding
             },
             onCancel: { [weak self] in self?.cancelOnboarding() }
         )
-        return DismissibleHostingController(content: view, colorPalette: colorPalette)
+        return DismissibleHostingController(content: view, isModalInPresentation: false, colorPalette: colorPalette)
     }
 
     private func applySensorViewController() -> UIViewController {
@@ -58,7 +64,7 @@ final class LibreLoopUICoordinator: UINavigationController, CGMManagerOnboarding
             onShowHelp: { [weak self] in self?.presentApplyHelp() },
             onCancel: { [weak self] in self?.cancelOnboarding() }
         )
-        let vc = DismissibleHostingController(content: view, colorPalette: colorPalette)
+        let vc = DismissibleHostingController(content: view, isModalInPresentation: false, colorPalette: colorPalette)
         // Use only the chevron on the next screen's back button so it
         // doesn't mid-push swap "FreeStyle Libre 3" -> "Back".
         vc.navigationItem.backButtonDisplayMode = .minimal
@@ -71,7 +77,7 @@ final class LibreLoopUICoordinator: UINavigationController, CGMManagerOnboarding
             onShowHelp: { [weak self] in self?.presentScanHelp() },
             onShowRecovery: { [weak self] in self?.pushRecoveryView() }
         )
-        let vc = DismissibleHostingController(content: view, colorPalette: colorPalette)
+        let vc = DismissibleHostingController(content: view, isModalInPresentation: false, colorPalette: colorPalette)
         // SwiftUI's .navigationTitle propagates to navigationItem.title
         // only on the next update cycle, which lands after the push
         // animation begins -- the title pops in late. Setting it on the
@@ -88,7 +94,7 @@ final class LibreLoopUICoordinator: UINavigationController, CGMManagerOnboarding
             }
         )
         .environment(\.appName, Bundle.main.bundleDisplayName)
-        let vc = DismissibleHostingController(content: view, colorPalette: colorPalette)
+        let vc = DismissibleHostingController(content: view, isModalInPresentation: false, colorPalette: colorPalette)
         vc.title = "Recovery"
         pushViewController(vc, animated: true)
     }
@@ -97,7 +103,7 @@ final class LibreLoopUICoordinator: UINavigationController, CGMManagerOnboarding
         let view = LibreLoopApplyHelpPagerView(onDone: { [weak self] in
             self?.dismiss(animated: true)
         })
-        let host = DismissibleHostingController(content: view, colorPalette: colorPalette)
+        let host = DismissibleHostingController(content: view, isModalInPresentation: false, colorPalette: colorPalette)
         present(host, animated: true)
     }
 
@@ -105,38 +111,35 @@ final class LibreLoopUICoordinator: UINavigationController, CGMManagerOnboarding
         let view = LibreLoopScanHelpPagerView(onDone: { [weak self] in
             self?.dismiss(animated: true)
         })
-        let host = DismissibleHostingController(content: view, colorPalette: colorPalette)
+        let host = DismissibleHostingController(content: view, isModalInPresentation: false, colorPalette: colorPalette)
         present(host, animated: true)
     }
 
     private func startScan(mode: LibreLoopPairingService.Mode) {
-        // Create the manager up front so the pairing view model has something
-        // to write into; if the user cancels we tear it back down.
+        // Install the manager before NFC can activate a sensor. Cancelling or
+        // dismissing pairing must preserve the new BLE PIN for recovery.
         let manager = LibreLoopCGMManager()
         self.cgmManager = manager
+        cgmManagerOnboardingDelegate?.cgmManagerOnboarding(didCreateCGMManager: manager)
+        cgmManagerOnboardingDelegate?.cgmManagerOnboarding(didOnboardCGMManager: manager)
         let viewModel = LibreLoopPairingViewModel(cgmManager: manager, mode: mode)
+        pairingViewModel = viewModel
         let view = LibreLoopPairingProgressView(
             viewModel: viewModel,
             onDone: { [weak self] in self?.completeSetupWithExistingManager() },
             onCancel: { [weak self] in self?.abortPairing() },
             onRetry: { [weak self] in self?.retryPairing() }
         )
-        let host = DismissibleHostingController(content: view, colorPalette: colorPalette)
+        let host = DismissibleHostingController(content: view, isModalInPresentation: false, colorPalette: colorPalette)
         pushViewController(host, animated: true)
     }
 
     private func completeSetupWithExistingManager() {
-        guard let manager = cgmManager else {
-            cancelOnboarding()
-            return
-        }
-        cgmManagerOnboardingDelegate?.cgmManagerOnboarding(didCreateCGMManager: manager)
-        cgmManagerOnboardingDelegate?.cgmManagerOnboarding(didOnboardCGMManager: manager)
         completionDelegate?.completionNotifyingDidComplete(self)
     }
 
     private func abortPairing() {
-        cgmManager = nil
+        pairingViewModel?.cancel()
         completionDelegate?.completionNotifyingDidComplete(self)
     }
 
@@ -177,7 +180,7 @@ final class LibreLoopUICoordinator: UINavigationController, CGMManagerOnboarding
         )
         .environmentObject(displayGlucosePreference)
         .environment(\.appName, Bundle.main.bundleDisplayName)
-        return DismissibleHostingController(content: view, colorPalette: colorPalette)
+        return DismissibleHostingController(content: view, isModalInPresentation: false, colorPalette: colorPalette)
     }
 
     // MARK: - Replacement pairing
@@ -197,7 +200,7 @@ final class LibreLoopUICoordinator: UINavigationController, CGMManagerOnboarding
             onShowHelp: { [weak self] in self?.presentApplyHelp() },
             onCancel: { [weak self] in self?.cancelReplacement() }
         )
-        let vc = DismissibleHostingController(content: view, colorPalette: colorPalette)
+        let vc = DismissibleHostingController(content: view, isModalInPresentation: false, colorPalette: colorPalette)
         vc.title = "FreeStyle Libre 3"
         vc.navigationItem.backButtonDisplayMode = .minimal
         pushViewController(vc, animated: true)
@@ -209,7 +212,7 @@ final class LibreLoopUICoordinator: UINavigationController, CGMManagerOnboarding
             onShowHelp: { [weak self] in self?.presentScanHelp() },
             onShowRecovery: { [weak self] in self?.pushReplacementRecoveryView() }
         )
-        let vc = DismissibleHostingController(content: view, colorPalette: colorPalette)
+        let vc = DismissibleHostingController(content: view, isModalInPresentation: false, colorPalette: colorPalette)
         vc.title = "FreeStyle Libre 3"
         vc.navigationItem.backButtonDisplayMode = .minimal
         pushViewController(vc, animated: true)
@@ -222,7 +225,7 @@ final class LibreLoopUICoordinator: UINavigationController, CGMManagerOnboarding
             }
         )
         .environment(\.appName, Bundle.main.bundleDisplayName)
-        let vc = DismissibleHostingController(content: view, colorPalette: colorPalette)
+        let vc = DismissibleHostingController(content: view, isModalInPresentation: false, colorPalette: colorPalette)
         vc.title = "Recovery"
         pushViewController(vc, animated: true)
     }
@@ -230,13 +233,14 @@ final class LibreLoopUICoordinator: UINavigationController, CGMManagerOnboarding
     private func startReplacementScan(mode: LibreLoopPairingService.Mode) {
         guard let manager = cgmManager else { return }
         let viewModel = LibreLoopPairingViewModel(cgmManager: manager, mode: mode)
+        pairingViewModel = viewModel
         let view = LibreLoopPairingProgressView(
             viewModel: viewModel,
             onDone: { [weak self] in self?.finishReplacement() },
             onCancel: { [weak self] in self?.cancelReplacement() },
             onRetry: { [weak self] in self?.popViewController(animated: true) }
         )
-        let host = DismissibleHostingController(content: view, colorPalette: colorPalette)
+        let host = DismissibleHostingController(content: view, isModalInPresentation: false, colorPalette: colorPalette)
         pushViewController(host, animated: true)
     }
 
@@ -246,8 +250,17 @@ final class LibreLoopUICoordinator: UINavigationController, CGMManagerOnboarding
     }
 
     private func cancelReplacement() {
+        pairingViewModel?.cancel()
         isReplacing = false
         popToRootViewController(animated: true)
+    }
+}
+
+extension LibreLoopUICoordinator: UIAdaptivePresentationControllerDelegate {
+    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+        pairingViewModel?.cancel()
+        isReplacing = false
+        completionDelegate?.completionNotifyingDidComplete(self)
     }
 }
 

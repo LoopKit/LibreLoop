@@ -8,6 +8,7 @@ struct LibreLoopRuntimeTablesView: View {
     let onCancel: () -> Void
 
     @State private var failed = false
+    @State private var downloadAttempt = 0
 
     var body: some View {
         VStack(spacing: 20) {
@@ -27,7 +28,7 @@ struct LibreLoopRuntimeTablesView: View {
             Spacer()
             if failed {
                 Button {
-                    Task { await download() }
+                    downloadAttempt += 1
                 } label: {
                     Text(LocalizedString("Try Again", comment: "Retry button"))
                         .font(.headline)
@@ -45,7 +46,7 @@ struct LibreLoopRuntimeTablesView: View {
                 Button(LocalizedString("Cancel", comment: "Cancel button"), action: onCancel)
             }
         }
-        .task { await download() }
+        .task(id: downloadAttempt) { await download() }
     }
 
     @MainActor
@@ -53,8 +54,10 @@ struct LibreLoopRuntimeTablesView: View {
         failed = false
         do {
             try await LibreLoopAppIdentities.ensureInstalled()
+            try Task.checkCancellation()
             onFinished()
         } catch {
+            guard !Task.isCancelled else { return }
             failed = true
         }
     }

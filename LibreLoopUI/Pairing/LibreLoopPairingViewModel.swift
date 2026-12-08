@@ -51,6 +51,7 @@ final class LibreLoopPairingViewModel: ObservableObject {
                 },
                 onStage: { stage in
                     Task { @MainActor in
+                        guard self.pairingTask?.isCancelled == false else { return }
                         switch stage {
                         case .nfcScanning: self.state = .nfcScanning
                         case .bleSearching: self.state = .bleSearching
@@ -60,9 +61,11 @@ final class LibreLoopPairingViewModel: ObservableObject {
                     }
                 }
             )
+            try Task.checkCancellation()
             try cgmManager.applyPairingOutcome(outcome)
             state = .succeeded(serial: outcome.result.sensorSerial)
         } catch {
+            guard !Task.isCancelled else { return }
             state = .failed(message: String(describing: error))
         }
     }
