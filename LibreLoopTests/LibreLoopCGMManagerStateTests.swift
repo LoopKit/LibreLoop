@@ -164,6 +164,15 @@ final class LibreLoopAlertRetractionTests: XCTestCase {
         XCTAssertNil(manager.lastSensorAttention)
     }
 
+    func testExpiryRemindersDoNotBreakThroughFocus() {
+        let now = Date()
+        let alerts = LibreLoopExpiryAlerts.scheduledAlerts(managerIdentifier: "LibreLoop", sensorActivatedAt: now, now: now)
+        let levels = Dictionary(uniqueKeysWithValues: alerts.map { ($0.identifier.alertIdentifier, $0.interruptionLevel) })
+        XCTAssertEqual(levels[LibreLoopExpiryAlerts.warning24hIdentifier], .active)
+        XCTAssertEqual(levels[LibreLoopExpiryAlerts.warning2hIdentifier], .active)
+        XCTAssertEqual(levels[LibreLoopExpiryAlerts.sessionEndedIdentifier], .timeSensitive)
+    }
+
     func testAllAlertIdentifiersCoversEveryIssuableAlert() {
         let identifiers = Set(LibreLoopCGMManager.allAlertIdentifiers)
         for expiryIdentifier in LibreLoopExpiryAlerts.allIdentifiers {
