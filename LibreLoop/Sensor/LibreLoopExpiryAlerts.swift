@@ -70,7 +70,7 @@ enum LibreLoopExpiryAlerts {
                 foregroundContent: content,
                 backgroundContent: content,
                 trigger: .delayed(interval: warn2h.timeIntervalSince(now)),
-                interruptionLevel: .timeSensitive
+                interruptionLevel: .active
             ))
         }
 
